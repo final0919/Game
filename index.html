@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>面面相觑 - 双人对战</title>
+    <style>
+        :root {
+            --primary-yellow: #f1c40f;
+            --dark-yellow: #e67e22;
+            --bg-base: #fef9e7; /* 更加护眼的淡黄 */
+            --line-color: #2c3e50;
+            --card-bg: #ffffff;
+            --hover-bg: #fff5cc;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body { 
+            font-family: 'Fredoka One', 'Segoe UI', cursive, sans-serif; 
+            overflow: hidden; 
+            color: var(--line-color); 
+            background-color: var(--bg-base);
+            /* 防止iOS回弹 */
+            overscroll-behavior: none;
+        }
+
+        /* --- 流线背景特效 --- */
+        .background-flow {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            overflow: hidden;
+            opacity: 0.6;
+        }
+        
+        .stream-line {
+            position: absolute;
+            background: linear-gradient(90deg, transparent, rgba(241, 196, 15, 0.4), transparent);
+            height: 100px; /* 线条粗细 */
+            width: 200%;
+            transform: rotate(-45deg);
+            animation: flowMove 8s linear infinite;
+        }
+        
+        .stream-line:nth-child(1) { top: -20%; left: -50%; animation-duration: 10s; }
+        .stream-line:nth-child(2) { top: 30%; left: -20%; height: 60px; animation-duration: 15s; animation-delay: -2s; background: linear-gradient(90deg, transparent, rgba(230, 126, 34, 0.15), transparent);}
+        .stream-line:nth-child(3) { top: 70%; left: -60%; height: 150px; animation-duration: 12s; animation-delay: -5s; }
+
+        @keyframes flowMove {
+            0% { transform: rotate(-45deg) translateX(-50%); }
+            100% { transform: rotate(-45deg) translateX(50%); }
+        }
+
+        /* --- 界面通用 --- */
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transition: opacity 0.4s ease;
+        }
+        .hidden { display: none !important; opacity: 0; pointer-events: none; }
+        
+        button {
+            padding: 15px 40px; font-size: 24px; border: 3px solid var(--line-color);
+            background: white; cursor: pointer; border-radius: 50px;
+            font-weight: bold; transition: transform 0.1s, box-shadow 0.1s;
+            box-shadow: 6px 6px 0px rgba(0,0,0,0.15);
+            font-family: inherit;
+        }
+        button:active { transform: translate(3px, 3px); box-shadow: 3px 3px 0px rgba(0,0,0,0.15); }
+
+        /* --- 首页 --- */
+        #home-screen h1 { 
+            font-size: 70px; margin-bottom: 40px; 
+            color: var(--dark-yellow);
+            text-shadow: 4px 4px 0px var(--line-color);
+            letter-spacing: 5px;
+        }
+        
+        .settings-panel {
+            position: absolute; bottom: 30px; 
+            background: white; padding: 15px 25px; border-radius: 20px;
+            border: 3px solid var(--line-color);
+            box-shadow: 4px 4px 0px rgba(0,0,0,0.1);
+            display: flex; gap: 20px; align-items: center;
+        }
+        .setting-item { display: flex; flex-direction: column; align-items: center; font-size: 14px; font-weight: bold; }
+        .settings-panel input { 
+            width: 60px; padding: 5px; margin-top: 5px; 
+            text-align: center; border: 2px solid var(--line-color); border-radius: 8px; font-size: 16px; font-weight: bold;
+        }
+
+        /* --- 加载界面 --- */
+        .progress-container { width: 60%; height: 24px; background: white; border: 3px solid var(--line-color); border-radius: 12px; overflow: hidden; margin-top: 20px; padding: 2px;}
+        .progress-bar { width: 0%; height: 100%; background: var(--primary-yellow); border-radius: 8px; transition: width 0.1s linear; }
+
+        /* --- 游戏界面 --- */
+        #game-screen { flex-direction: column; justify-content: flex-start; }
+        
+        /* 顶部栏 */
+        .top-bar {
+            height: 28vh; width: 100%; display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; position: relative;
+            background: rgba(255,255,255,0.4); 
+            backdrop-filter: blur(5px);
+            border-bottom: 4px solid var(--line-color);
+            z-index: 20;
+        }
+        .return-btn {
+            position: absolute; top: 15px; left: 15px; padding: 8px 15px; font-size: 14px; box-shadow: 3px 3px 0 rgba(0,0,0,0.1);
+        }
+        
+        .timer-badge {
+            background: var(--line-color); color: white;
+            padding: 5px 15px; border-radius: 20px; font-size: 20px; font-weight: bold;
+            margin-bottom: 8px;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+        }
+        
+        /* 目标脸部容器 - 更美观 */
+        .target-face-container {
+            width: 130px; height: 130px; position: relative;
+            background: white; border: 4px solid var(--line-color); border-radius: 50%;
+            overflow: hidden; box-shadow: 0 6px 15px rgba(0,0,0,0.15);
+        }
+        .face-grid {
+            width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+        }
+        /* 题目生成动画：弹跳出现 */
+        .target-anim { animation: popIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        @keyframes popIn { from { transform: scale(0) rotate(-20deg); opacity: 0; } to { transform: scale(1) rotate(0deg); opacity: 1; } }
+
+        /* 游戏区域 (左右分屏) */
+        .game-area {
+            flex: 1; width: 100%; display: flex; position: relative; overflow: hidden;
+        }
+        /* 中轴线 */
+        .divider {
+            width: 4px; background: var(--line-color); height: 100%; position: absolute; left: 50%; transform: translateX(-50%); z-index: 10;
+            opacity: 0.5; border-radius: 2px;
+        }
+        
+        .player-zone {
+            flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            position: relative; padding: 10px;
+            /* 避免触摸高亮 */
+            -webkit-user-select: none; user-select: none;
+            touch-action: manipulation;
+        }
+        
+        .score-board {
+            font-size: 48px; font-weight: 900; color: var(--dark-yellow);
+            text-shadow: 2px 2px 0 white, -2px -2px 0 white, 2px -2px 0 white, -2px 2px 0 white;
+            margin-bottom: 15px;
+        }
+        .player-label {
+            font-size: 18px; margin-bottom: 5px; font-weight: bold; 
+            background: white; padding: 4px 12px; border-radius: 12px; border: 2px solid var(--line-color);
+        }
+
+        /* 玩家操作的脸 - 优化样式 */
+        .player-face {
+            width: 75vw; max-width: 280px; aspect-ratio: 1/1; /* 保持正圆 */
+            background: white;
+            border: 6px solid var(--line-color); border-radius: 50%;
+            overflow: hidden; 
+            box-shadow: 0 10px 0 rgba(0,0,0,0.1);
+            position: relative;
+            /* 关键：防止触摸时的默认行为干扰 */
+            touch-action: none; 
+        }
+
+        /* 脸部四个块 */
+        .face-part {
+            border: 1px solid rgba(0,0,0,0.05); /* 极淡的分割线 */
+            display: flex; align-items: center; justify-content: center;
+            background-color: var(--card-bg);
+            transition: background-color 0.1s;
+            position: relative;
+            cursor: pointer;
+        }
+        /* 点击时的反馈 */
+        .face-part:active, .face-part.touched { background-color: var(--hover-bg); }
+        
+        /* SVG 样式优化 */
+        svg { width: 80%; height: 80%; pointer-events: none; overflow: visible; }
+        path, circle, line { 
+            stroke-linecap: round; stroke-linejoin: round; 
+            vector-effect: non-scaling-stroke;
+        }
+        
+        /* 胜利界面 */
+        #win-screen { 
+            background: rgba(255, 249, 231, 0.95); 
+            z-index: 100; 
+        }
+        #win-text { 
+            font-size: 50px; margin-bottom: 30px; text-align: center; 
+            color: var(--dark-yellow);
+        }
+
+        /* 适配移动端布局调整 */
+        @media (max-height: 700px) {
+            .top-bar { height: 22vh; }
+            .target-face-container { width: 100px; height: 100px; }
+            .player-face { width: 65vw; max-width: 220px; }
+            #home-screen h1 { font-size: 50px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="background-flow">
+        <div class="stream-line"></div>
+        <div class="stream-line"></div>
+        <div class="stream-line"></div>
+    </div>
+
+    <div id="home-screen" class="screen">
+        <h1>面面相觑</h1>
+        <button id="start-btn">开始游戏</button>
+        
+        <div class="settings-panel">
+            <div class="setting-item">
+                <label>获胜分</label>
+                <input type="number" id="win-score-input" value="5" min="1" max="50">
+            </div>
+            <div class="setting-item">
+                <label>倒计时(秒)</label>
+                <input type="number" id="timer-input" value="10" min="3" max="60">
+            </div>
+        </div>
+    </div>
+
+    <div id="loading-screen" class="screen hidden">
+        <h3>正在生成随机表情库...</h3>
+        <div class="progress-container">
+            <div class="progress-bar" id="progress-bar"></div>
+        </div>
+    </div>
+
+    <div id="game-screen" class="screen hidden">
+        <div class="top-bar">
+            <button class="return-btn" id="return-btn">首页</button>
+            <div class="timer-badge" id="timer-display">10</div>
+            <div id="target-face" class="target-face-container">
+                </div>
+        </div>
+
+        <div class="game-area">
+            <div class="divider"></div>
+
+            <div class="player-zone">
+                <div class="player-label">玩家一</div>
+                <div class="score-board" id="score-p1">0</div>
+                <div class="player-face" id="face-p1">
+                    <div class="face-grid">
+                        <div class="face-part touch-area" data-p="1" data-part="le" id="p1-le"></div>
+                        <div class="face-part touch-area" data-p="1" data-part="re" id="p1-re"></div>
+                        <div class="face-part touch-area" data-p="1" data-part="lm" id="p1-lm"></div>
+                        <div class="face-part touch-area" data-p="1" data-part="rm" id="p1-rm"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="player-zone">
+                <div class="player-label">玩家二</div>
+                <div class="score-board" id="score-p2">0</div>
+                <div class="player-face" id="face-p2">
+                    <div class="face-grid">
+                        <div class="face-part touch-area" data-p="2" data-part="le" id="p2-le"></div>
+                        <div class="face-part touch-area" data-p="2" data-part="re" id="p2-re"></div>
+                        <div class="face-part touch-area" data-p="2" data-part="lm" id="p2-lm"></div>
+                        <div class="face-part touch-area" data-p="2" data-part="rm" id="p2-rm"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="win-screen" class="screen hidden">
+        <h1 id="win-text">玩家一 胜利!</h1>
+        <button id="restart-btn">返回首页</button>
+    </div>
+
+<script>
+    // === 升级版资源 (更美观的 SVG 路径) ===
+    // 颜色统一使用黑色 stroke，填充根据需要调整
+    const STROKE_STYLE = 'stroke="#2c3e50" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+    const FILL_STYLE = 'fill="#2c3e50" stroke="none"';
+    
+    const ASSETS = {
+        // 左眼
+        le: [
+            // 0: 豆豆眼 (可爱)
+            `<svg viewBox="0 0 100 100"><circle cx="60" cy="65" r="12" ${FILL_STYLE}/><path d="M50 45 Q60 40 70 45" ${STROKE_STYLE} stroke-width="4"/></svg>`, 
+            // 1: 眨眼/微笑 (弯弯的)
+            `<svg viewBox="0 0 100 100"><path d="M40 60 Q60 40 80 60" ${STROKE_STYLE}/></svg>`, 
+            // 2: 闭眼 (直线/睡觉)
+            `<svg viewBox="0 0 100 100"><path d="M40 65 L80 65" ${STROKE_STYLE}/><path d="M50 65 L45 75 M60 65 L60 78 M70 65 L75 75" stroke="#2c3e50" stroke-width="3" stroke-linecap="round"/></svg>`, 
+            // 3: 惊讶/大眼睛
+            `<svg viewBox="0 0 100 100"><circle cx="60" cy="60" r="22" ${STROKE_STYLE}/><circle cx="60" cy="60" r="6" ${FILL_STYLE}/></svg>` 
+        ],
+        // 右眼 (镜像设计)
+        re: [
+            // 0
+            `<svg viewBox="0 0 100 100"><circle cx="40" cy="65" r="12" ${FILL_STYLE}/><path d="M30 45 Q40 40 50 45" ${STROKE_STYLE} stroke-width="4"/></svg>`,
+            // 1
+            `<svg viewBox="0 0 100 100"><path d="M20 60 Q40 40 60 60" ${STROKE_STYLE}/></svg>`,
+            // 2
+            `<svg viewBox="0 0 100 100"><path d="M20 65 L60 65" ${STROKE_STYLE}/><path d="M30 65 L25 75 M40 65 L40 78 M50 65 L55 75" stroke="#2c3e50" stroke-width="3" stroke-linecap="round"/></svg>`,
+            // 3
+            `<svg viewBox="0 0 100 100"><circle cx="40" cy="60" r="22" ${STROKE_STYLE}/><circle cx="40" cy="60" r="6" ${FILL_STYLE}/></svg>`
+        ],
+        // 左嘴 (连接处在右侧)
+        lm: [
+            // 0: 微笑
+            `<svg viewBox="0 0 100 100"><path d="M100 40 Q60 70 40 60" ${STROKE_STYLE}/></svg>`,
+            // 1: 波浪嘴/难过
+            `<svg viewBox="0 0 100 100"><path d="M100 60 Q70 60 50 70" ${STROKE_STYLE}/></svg>`,
+            // 2: 一字/严肃
+            `<svg viewBox="0 0 100 100"><line x1="100" y1="50" x2="40" y2="50" ${STROKE_STYLE}/></svg>`,
+            // 3: 张大嘴 (半圆)
+            `<svg viewBox="0 0 100 100"><path d="M100 30 L100 80 Q40 80 40 30 Z" ${STROKE_STYLE}/></svg>`
+        ],
+        // 右嘴 (连接处在左侧)
+        rm: [
+            // 0
+            `<svg viewBox="0 0 100 100"><path d="M0 40 Q40 70 60 60" ${STROKE_STYLE}/></svg>`,
+            // 1
+            `<svg viewBox="0 0 100 100"><path d="M0 60 Q30 60 50 70" ${STROKE_STYLE}/></svg>`,
+            // 2
+            `<svg viewBox="0 0 100 100"><line x1="0" y1="50" x2="60" y2="50" ${STROKE_STYLE}/></svg>`,
+            // 3
+            `<svg viewBox="0 0 100 100"><path d="M0 30 L0 80 Q60 80 60 30 Z" ${STROKE_STYLE}/></svg>`
+        ]
+    };
+
+    // === 游戏状态 ===
+    let state = {
+        target: { le: 0, re: 0, lm: 0, rm: 0 },
+        p1: { le: 0, re: 0, lm: 0, rm: 0 },
+        p2: { le: 0, re: 0, lm: 0, rm: 0 },
+        scoreP1: 0,
+        scoreP2: 0,
+        config: {
+            winScore: 5,
+            roundTime: 10
+        },
+        currentTimer: 10,
+        intervalId: null,
+        isPlaying: false
+    };
+
+    // === 初始化与事件绑定 ===
+    window.onload = () => {
+        // 绑定按钮事件
+        document.getElementById('start-btn').addEventListener('click', startLoading);
+        document.getElementById('return-btn').addEventListener('click', resetGame);
+        document.getElementById('restart-btn').addEventListener('click', resetGame);
+
+        // 绑定游戏区域触摸事件 (解决双人同屏冲突的关键)
+        const touchAreas = document.querySelectorAll('.touch-area');
+        touchAreas.forEach(area => {
+            // 使用 touchstart 保证响应速度最快，且支持多点触控
+            area.addEventListener('touchstart', handleTouch, { passive: false });
+            // 保留 click 兼容 PC 鼠标操作，但要注意防抖
+            area.addEventListener('mousedown', handleMouse, { passive: false });
+        });
+    };
+
+    function handleTouch(e) {
+        if (!state.isPlaying) return;
+        e.preventDefault(); // 阻止浏览器默认行为（缩放、滚动、鼠标模拟）
+        
+        // 获取点击的元素
+        const el = e.currentTarget;
+        triggerChange(el);
+    }
+
+    function handleMouse(e) {
+        if (!state.isPlaying) return;
+        // 鼠标点击逻辑相同
+        triggerChange(e.currentTarget);
+    }
+
+    function triggerChange(el) {
+        // 简单的视觉反馈
+        el.classList.add('touched');
+        setTimeout(() => el.classList.remove('touched'), 100);
+
+        const player = parseInt(el.dataset.p);
+        const part = el.dataset.part;
+        changePart(player, part);
+    }
+
+    // === 游戏逻辑 ===
+
+    function startLoading() {
+        // 读取配置
+        const scoreInput = document.getElementById('win-score-input');
+        const timerInput = document.getElementById('timer-input');
+        state.config.winScore = parseInt(scoreInput.value) || 5;
+        state.config.roundTime = parseInt(timerInput.value) || 10;
+
+        document.getElementById('home-screen').classList.add('hidden');
+        document.getElementById('loading-screen').classList.remove('hidden');
+
+        // 模拟进度条
+        let width = 0;
+        const bar = document.getElementById('progress-bar');
+        const interval = setInterval(() => {
+            if (width >= 100) {
+                clearInterval(interval);
+                setTimeout(startGame, 400);
+            } else {
+                width += 4; 
+                bar.style.width = width + '%';
+            }
+        }, 30);
+    }
+
+    function startGame() {
+        document.getElementById('loading-screen').classList.add('hidden');
+        document.getElementById('game-screen').classList.remove('hidden');
+        document.getElementById('win-screen').classList.add('hidden');
+
+        state.scoreP1 = 0;
+        state.scoreP2 = 0;
+        state.isPlaying = true;
+        updateScoreUI();
+
+        newRound();
+    }
+
+    function newRound() {
+        if (!state.isPlaying) return;
+
+        // 生成目标
+        state.target = {
+            le: Math.floor(Math.random() * 4),
+            re: Math.floor(Math.random() * 4),
+            lm: Math.floor(Math.random() * 4),
+            rm: Math.floor(Math.random() * 4)
+        };
+
+        // 重置倒计时
+        state.currentTimer = state.config.roundTime;
+        updateTimerDisplay();
+        
+        if (state.intervalId) clearInterval(state.intervalId);
+        state.intervalId = setInterval(tickTimer, 1000);
+
+        // 渲染
+        renderTargetFace();
+        
+        // 每一轮开始时，玩家的脸可以选择重置或者保留，这里选择保留增加紧张感，
+        // 或者也可以重置为0。为了游戏性，我们重置为全0。
+        state.p1 = { le:0, re:0, lm:0, rm:0 };
+        state.p2 = { le:0, re:0, lm:0, rm:0 };
+        renderPlayerFace(1);
+        renderPlayerFace(2);
+    }
+
+    function tickTimer() {
+        state.currentTimer--;
+        updateTimerDisplay();
+        if (state.currentTimer <= 0) {
+            // 超时，强制下一题
+            // 可以添加一个红色的闪烁特效
+            document.body.style.backgroundColor = '#ffcccc';
+            setTimeout(() => { document.body.style.backgroundColor = ''; }, 200);
+            newRound();
+        }
+    }
+
+    function updateTimerDisplay() {
+        const el = document.getElementById('timer-display');
+        el.innerText = state.currentTimer + 's';
+        if (state.currentTimer <= 3) {
+            el.style.background = '#e74c3c'; // 红色警告
+        } else {
+            el.style.background = '#2c3e50';
+        }
+    }
+
+    function renderTargetFace() {
+        const container = document.getElementById('target-face');
+        container.innerHTML = '';
+        
+        const grid = document.createElement('div');
+        grid.className = 'face-grid target-anim';
+        
+        grid.innerHTML = `
+            <div>${ASSETS.le[state.target.le]}</div>
+            <div>${ASSETS.re[state.target.re]}</div>
+            <div>${ASSETS.lm[state.target.lm]}</div>
+            <div>${ASSETS.rm[state.target.rm]}</div>
+        `;
+        container.appendChild(grid);
+    }
+
+    function renderPlayerFace(pNum) {
+        const prefix = pNum === 1 ? 'p1' : 'p2';
+        const data = pNum === 1 ? state.p1 : state.p2;
+
+        document.getElementById(`${prefix}-le`).innerHTML = ASSETS.le[data.le];
+        document.getElementById(`${prefix}-re`).innerHTML = ASSETS.re[data.re];
+        document.getElementById(`${prefix}-lm`).innerHTML = ASSETS.lm[data.lm];
+        document.getElementById(`${prefix}-rm`).innerHTML = ASSETS.rm[data.rm];
+    }
+
+    function changePart(pNum, partKey) {
+        const data = pNum === 1 ? state.p1 : state.p2;
+        data[partKey] = (data[partKey] + 1) % 4;
+        
+        // 局部更新 DOM 即可，不需要全部重绘
+        const prefix = pNum === 1 ? 'p1' : 'p2';
+        let svgContent = '';
+        if (partKey === 'le') svgContent = ASSETS.le[data.le];
+        if (partKey === 're') svgContent = ASSETS.re[data.re];
+        if (partKey === 'lm') svgContent = ASSETS.lm[data.lm];
+        if (partKey === 'rm') svgContent = ASSETS.rm[data.rm];
+        
+        document.getElementById(`${prefix}-${partKey}`).innerHTML = svgContent;
+
+        checkWin(pNum);
+    }
+
+    function checkWin(pNum) {
+        const currentData = pNum === 1 ? state.p1 : state.p2;
+        
+        const isMatch = 
+            currentData.le === state.target.le &&
+            currentData.re === state.target.re &&
+            currentData.lm === state.target.lm &&
+            currentData.rm === state.target.rm;
+
+        if (isMatch) {
+            if (pNum === 1) state.scoreP1++;
+            else state.scoreP2++;
+            
+            updateScoreUI();
+            
+            // 简单的成功特效 (边框变绿)
+            const face = document.getElementById(pNum === 1 ? 'face-p1' : 'face-p2');
+            face.style.borderColor = '#2ecc71';
+            setTimeout(() => { face.style.borderColor = ''; }, 300);
+
+            checkGameEnd();
+        }
+    }
+
+    function updateScoreUI() {
+        document.getElementById('score-p1').innerText = state.scoreP1;
+        document.getElementById('score-p2').innerText = state.scoreP2;
+    }
+
+    function checkGameEnd() {
+        if (state.scoreP1 >= state.config.winScore || state.scoreP2 >= state.config.winScore) {
+            endGame(state.scoreP1 >= state.config.winScore ? "玩家一" : "玩家二");
+        } else {
+            setTimeout(newRound, 500); // 延迟一点点以便看清刚才拼对的脸
+        }
+    }
+
+    function endGame(winnerName) {
+        state.isPlaying = false;
+        clearInterval(state.intervalId);
+        document.getElementById('win-text').innerText = winnerName + " 胜利!";
+        document.getElementById('win-screen').classList.remove('hidden');
+    }
+
+    function resetGame() {
+        state.isPlaying = false;
+        clearInterval(state.intervalId);
+        document.getElementById('win-screen').classList.add('hidden');
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('home-screen').classList.remove('hidden');
+        document.getElementById('progress-bar').style.width = '0%';
+    }
+
+</script>
+</body>
+</html>
